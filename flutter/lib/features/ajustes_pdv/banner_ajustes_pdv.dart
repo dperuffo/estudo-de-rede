@@ -1,13 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:url_launcher/url_launcher.dart';
+import 'package:go_router/go_router.dart';
 import 'ajustes_pdv_provider.dart';
 
 // Alerta fixo no topo enquanto houver pedido de ajuste de abastecimento PDV
-// aguardando a decisão do usuário. A decisão (aprovar/recusar) é feita no painel
-// web, em "Pedidos de Ajuste (PDV)" — o toque abre a página.
+// aguardando a decisão do usuário. O toque abre a tela de Pedidos de ajuste do
+// próprio app, onde ele aprova ou recusa.
 const _ambar = Color(0xFFD97706);
-final _urlAjustes = Uri.parse('https://fxgestaodefrotasonline.com/ajustes-pdv');
 
 class BannerAjustesPdv extends ConsumerWidget {
   const BannerAjustesPdv({super.key});
@@ -19,7 +18,7 @@ class BannerAjustesPdv extends ConsumerWidget {
     return Material(
       color: _ambar,
       child: InkWell(
-        onTap: () => launchUrl(_urlAjustes, mode: LaunchMode.externalApplication),
+        onTap: () => context.go('/ajustes-pdv'),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
@@ -35,7 +34,7 @@ class BannerAjustesPdv extends ConsumerWidget {
                 ),
               ),
               const Text('Decidir', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              const Icon(Icons.open_in_new, color: Colors.white, size: 16),
+              const Icon(Icons.chevron_right, color: Colors.white, size: 18),
             ],
           ),
         ),

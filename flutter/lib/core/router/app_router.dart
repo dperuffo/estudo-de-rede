@@ -5,6 +5,7 @@ import '../../features/auth/screens/selecionar_empresa_screen.dart';
 import '../../features/mfa/screens/mfa_pendente_screen.dart';
 import '../../features/home/screens/home_screen.dart';
 import '../../features/dashboard/screens/dashboard_screen.dart';
+import '../../features/dashboard/screens/preco_anp_detalhe_screen.dart';
 import '../../features/assistente/screens/assistente_screen.dart';
 import '../../features/assinatura/screens/assinatura_cliente_screen.dart';
 import '../../features/avaliacao/screens/avaliacao_screen.dart';
@@ -83,6 +84,7 @@ import '../../features/programacao_frota/screens/programacao_frota_screen.dart';
 import '../../features/agendamentos_patio/screens/agendamentos_patio_screen.dart';
 import '../../features/multas/screens/multas_screen.dart';
 import '../../features/abastecimentos_negados/screens/abastecimentos_negados_screen.dart';
+import '../../features/ajustes_pdv/ajustes_pdv_screen.dart';
 import '../../features/multas/screens/nova_multa_screen.dart';
 import '../../features/multas/screens/multa_detalhe_screen.dart';
 import '../../features/checklist_veiculos/screens/checklist_veiculos_screen.dart';
@@ -270,6 +272,20 @@ final appRouterProvider = Provider<GoRouter>((ref) => GoRouter(
             GoRoute(
                 path: '/dashboard',
                 builder: (_, __) => const DashboardScreen()),
+            // Drill down do painel 10 (Preço pago vs. ANP) — espelha /dashboard/preco-anp da web.
+            GoRoute(
+              path: '/dashboard/preco-anp',
+              builder: (_, state) {
+                final agora = DateTime.now();
+                return PrecoAnpDetalheScreen(
+                  ano: int.tryParse(state.uri.queryParameters['ano'] ?? '') ??
+                      agora.year,
+                  mes: int.tryParse(state.uri.queryParameters['mes'] ?? '') ??
+                      agora.month,
+                  categoria: state.uri.queryParameters['cat'],
+                );
+              },
+            ),
             GoRoute(
                 path: '/assistente',
                 builder: (_, __) => const AssistenteClienteScreen()),
@@ -651,6 +667,9 @@ final appRouterProvider = Provider<GoRouter>((ref) => GoRouter(
             GoRoute(
                 path: '/abastecimentos-negados',
                 builder: (_, __) => const AbastecimentosNegadosScreen()),
+            GoRoute(
+                path: '/ajustes-pdv',
+                builder: (_, __) => const AjustesPdvScreen()),
             GoRoute(
                 path: '/multas/nova',
                 builder: (_, __) => const NovaMultaScreen()),

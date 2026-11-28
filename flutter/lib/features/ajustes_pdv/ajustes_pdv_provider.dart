@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/services/supabase_service.dart';
+import 'ajustes_pdv_service.dart';
 
 // 05/10/2026 (pedido do Daniel: pedido de ajuste do PDV não notificava o gestor)
 // — quantidade de pedidos de ajuste de abastecimento PDV aguardando a decisão
@@ -32,3 +33,6 @@ final ajustesPdvPendentesProvider = StreamProvider.autoDispose<int>((ref) async*
   await recontar();
   yield* controller.stream;
 });
+
+// Lista de pedidos de ajuste (RLS/RPC já filtram pelo que o usuário enxerga).
+final ajustesPdvListaProvider = FutureProvider.autoDispose<List<AjustePdv>>((ref) => AjustesPdvService().listar());

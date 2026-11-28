@@ -145,6 +145,10 @@ class ItemEficienciaVeiculo {
   final double litrosTotal;
   final double precoMedio;
   final double custoTotal;
+  // km/L corrigido (expurgo estatístico, RPC indicador_rendimento_corrigido):
+  // mediaKmL passa a ser o corrigido; kmLBruto guarda o original.
+  final double? kmLBruto;
+  final String? confianca; // alta | media | baixa | insuficiente
   const ItemEficienciaVeiculo({
     required this.placa,
     required this.marca,
@@ -156,6 +160,8 @@ class ItemEficienciaVeiculo {
     required this.litrosTotal,
     required this.precoMedio,
     required this.custoTotal,
+    this.kmLBruto,
+    this.confianca,
   });
 }
 
@@ -409,6 +415,12 @@ final indicadoresAvancadosProvider = FutureProvider.autoDispose.family<
       'p_data_inicio': dataInicio,
       'p_data_fim': dataFim,
     })),
+    // Item 8 — km/L corrigido (expurgo estatístico, KMV-315).
+    _rpcSeguro(supabase.rpc('indicador_rendimento_corrigido', params: {
+      'p_empresa_id': empresaId,
+      'p_data_inicio': dataInicio,
+      'p_data_fim': dataFim,
+    })),
   ]);
 
   final variacaoPrecosRaw = resultados[0];
@@ -419,6 +431,7 @@ final indicadoresAvancadosProvider = FutureProvider.autoDispose.family<
   final rankingMotoristasRaw = resultados[5];
   final eficienciaVeiculosRaw = resultados[6];
   final desempenhoPorAtivoRaw = resultados[7];
+  final rendimentoCorrigidoRaw = resultados[8];
 
   // Item 1 — Variação de preços.
   final variacaoPrecos = variacaoPrecosRaw.map((r) {
@@ -555,8 +568,17 @@ final indicadoresAvancadosProvider = FutureProvider.autoDispose.family<
   }).toList();
 
   // Item 8 — Eficiência real por veículo.
+  // Se a RPC do rendimento corrigido falhar (lista vazia), cai no km/L bruto
+  // em vez de zerar a coluna.
+  final rendimentoPorPlaca = <String, Map<String, dynamic>>{
+    for (final r in rendimentoCorrigidoRaw)
+      (r as Map<String, dynamic>)['placa'] as String: r,
+  };
+  final temCorrigido = rendimentoPorPlaca.isNotEmpty;
   final eficienciaVeiculos = eficienciaVeiculosRaw.map((r) {
     final m = r as Map<String, dynamic>;
+    final rc = rendimentoPorPlaca[m['placa'] as String];
+    final kmLBruto = (m['media_km_l'] as num?)?.toDouble();
     return ItemEficienciaVeiculo(
       placa: m['placa'] as String,
       marca: m['marca'] as String?,
@@ -564,7 +586,12 @@ final indicadoresAvancadosProvider = FutureProvider.autoDispose.family<
       abastecimentos: (m['abastecimentos'] as num?)?.toInt() ?? 0,
       kmTotal: (m['km_total'] as num?)?.toDouble() ?? 0,
       kmMedio: (m['km_medio'] as num?)?.toDouble() ?? 0,
-      mediaKmL: (m['media_km_l'] as num?)?.toDouble(),
+      mediaKmL:
+          temCorrigido ? (rc?['km_l_corrigido'] as num?)?.toDouble() : kmLBruto,
+      kmLBruto: kmLBruto,
+      confianca: temCorrigido
+          ? (rc?['confianca'] as String? ?? 'insuficiente')
+          : null,
       litrosTotal: (m['litros_total'] as num?)?.toDouble() ?? 0,
       precoMedio: (m['preco_medio'] as num?)?.toDouble() ?? 0,
       custoTotal: (m['custo_total'] as num?)?.toDouble() ?? 0,

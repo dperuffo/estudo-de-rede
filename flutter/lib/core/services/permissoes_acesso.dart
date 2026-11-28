@@ -80,6 +80,7 @@ const rotaFuncionalidade = <String, String>{
   '/sinistros': 'aba_sinistros',
   '/multas': 'aba_multas',
   '/abastecimentos-negados': 'aba_abastecimentos_negados',
+  '/ajustes-pdv': 'aba_ajustes_pdv',
   '/jornada-motoristas': 'aba_jornada_motoristas',
   '/oficinas': 'aba_oficinas',
   '/parametros-uso': 'aba_parametros_uso',

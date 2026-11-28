@@ -6,6 +6,8 @@ import '../../../inteligencia_rede/widgets/inteligencia_shared.dart';
 import '../../../roteirizacao/providers/roteirizacao_provider.dart'
     show produtosPosto;
 import '../../providers/indicadores_avancados_provider.dart';
+import '../../providers/paineis_kmv_provider.dart';
+import 'paineis_kmv_widgets.dart';
 import '../../../../core/theme/app_theme.dart';
 
 final _moeda2 = NumberFormat.currency(locale: 'pt_BR', symbol: 'R\$');
@@ -79,10 +81,13 @@ class _AbaIndicadoresAvancadosState
         (ano: _periodo.ano, mes: _periodo.mes, combustivel: _combustivel);
     final dadosAsync = ref.watch(indicadoresAvancadosProvider(chave));
     final opcoes = opcoesMes();
+    final kmvAsync = ref.watch(paineisKmvProvider(_periodo));
 
     return RefreshIndicator(
-      onRefresh: () async =>
-          ref.invalidate(indicadoresAvancadosProvider(chave)),
+      onRefresh: () async {
+        ref.invalidate(indicadoresAvancadosProvider(chave));
+        ref.invalidate(paineisKmvProvider(_periodo));
+      },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
         children: [
@@ -223,6 +228,29 @@ class _AbaIndicadoresAvancadosState
                   _item8EficienciaVeiculos(dados),
                   const SizedBox(height: 20),
                   _item9DesempenhoPorAtivo(dados),
+                  // Painéis 10, 11 e 12 (KMV-315) — carregam à parte: uma RPC
+                  // lenta não trava os indicadores 1-9.
+                  ...kmvAsync.when<List<Widget>>(
+                    loading: () => const [
+                      Padding(
+                          padding: EdgeInsets.only(top: 24),
+                          child: Center(child: CircularProgressIndicator()))
+                    ],
+                    error: (e, _) => [
+                      Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Text('Não deu pra carregar os painéis 10 a 12.\n$e',
+                              textAlign: TextAlign.center))
+                    ],
+                    data: (k) => [
+                      const SizedBox(height: 20),
+                      PainelPrecoAnp(dados: k),
+                      const SizedBox(height: 20),
+                      PainelMixCombustiveis(dados: k),
+                      const SizedBox(height: 20),
+                      PainelNaoAutorizadas(dados: k),
+                    ],
+                  ),
                 ],
               );
             },
@@ -768,6 +796,14 @@ class _AbaIndicadoresAvancadosState
   // Item 8 — Eficiência real por veículo (km rodado e km/L via hodômetros
   // consecutivos reais). Tercis (q33/q66) coloram o gráfico de km/L: verde
   // (bom), laranja (médio), vermelho (ruim) — mesmos limiares da web.
+  String _rotuloConfianca(String? c) => switch (c) {
+        'alta' => 'Alta',
+        'media' => 'Média',
+        'baixa' => 'Baixa',
+        'insuficiente' => 'Insuf.',
+        _ => '—',
+      };
+
   Widget _item8EficienciaVeiculos(IndicadoresAvancadosDados dados) {
     final itens = dados.eficienciaVeiculos;
     final comKmL =
@@ -845,7 +881,7 @@ class _AbaIndicadoresAvancadosState
           children: [
             _tituloItem('8. Eficiência real por veículo',
                 subtitulo:
-                    'KM rodado e km/L a partir de hodômetros consecutivos reais dos abastecimentos (integração PróFrotas). Sem dado de GPS/trajetória.'),
+                    'KM rodado e km/L a partir de hodômetros consecutivos reais dos abastecimentos (integração PróFrotas). O km/L é corrigido: intervalos atípicos (abastecimento fora da integração, hodômetro errado) são descartados por critério estatístico. Sem dado de GPS/trajetória.'),
             if (itens.isEmpty)
               Padding(
                   padding: EdgeInsets.all(12),
@@ -876,9 +912,10 @@ class _AbaIndicadoresAvancadosState
                   'Km total',
                   'Km médio',
                   'km/l',
+                  'Confiança',
                   'Custo'
                 ],
-                flexColunas: const [2, 2, 2, 2, 2],
+                flexColunas: const [2, 2, 2, 2, 2, 2],
                 linhas: itens
                     .map((i) => [
                           i.placa,
@@ -887,6 +924,7 @@ class _AbaIndicadoresAvancadosState
                           i.mediaKmL != null
                               ? i.mediaKmL!.toStringAsFixed(2)
                               : '—',
+                          _rotuloConfianca(i.confianca),
                           _moeda2.format(i.custoTotal),
                         ])
                     .toList(),
