@@ -267,35 +267,70 @@ class PrecoUf {
       );
 }
 
-class RegistroPrecoHistorico {
+// Histórico de preços JÁ AGREGADO no banco (RPCs historico_precos_tendencia_agregada
+// e historico_precos_postos_agregado) — mesma correção da web. Antes o app baixava
+// o histórico bruto (RPC historico_precos_detalhado, ~77 mil linhas) e o PostgREST
+// cortava em 1.000 linhas, então os gráficos paravam em setembro.
+class TendenciaAgregadaPonto {
+  final String uf;
+  final String combustivel;
+  final String semana; // yyyy-mm-dd (segunda-feira)
+  final String mes; // yyyy-mm-01
+  final double soma; // soma dos preços do período
+  final int qtd; // quantidade de registros
+  const TendenciaAgregadaPonto({
+    required this.uf,
+    required this.combustivel,
+    required this.semana,
+    required this.mes,
+    required this.soma,
+    required this.qtd,
+  });
+  factory TendenciaAgregadaPonto.fromMap(Map<String, dynamic> m) =>
+      TendenciaAgregadaPonto(
+        uf: m['uf'] as String? ?? '',
+        combustivel: m['combustivel'] as String? ?? '—',
+        semana: m['semana'] as String? ?? '',
+        mes: m['mes'] as String? ?? '',
+        soma: (m['soma'] as num?)?.toDouble() ?? 0,
+        qtd: (m['qtd'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class PostoAgregadoItem {
   final String cnpj;
   final String? razaoSocial;
   final String? municipio;
   final String? uf;
   final String combustivel;
-  final String semana;
-  final String mes;
-  final double preco;
-  const RegistroPrecoHistorico({
+  final int n;
+  final double soma;
+  final double somaQuad; // soma dos quadrados (reproduz o desvio padrão exato)
+  final double precoMin;
+  final double precoMax;
+  const PostoAgregadoItem({
     required this.cnpj,
     required this.razaoSocial,
     required this.municipio,
     required this.uf,
     required this.combustivel,
-    required this.semana,
-    required this.mes,
-    required this.preco,
+    required this.n,
+    required this.soma,
+    required this.somaQuad,
+    required this.precoMin,
+    required this.precoMax,
   });
-  factory RegistroPrecoHistorico.fromMap(Map<String, dynamic> m) =>
-      RegistroPrecoHistorico(
+  factory PostoAgregadoItem.fromMap(Map<String, dynamic> m) => PostoAgregadoItem(
         cnpj: m['cnpj'] as String? ?? '',
         razaoSocial: m['razao_social'] as String?,
         municipio: m['municipio'] as String?,
         uf: m['uf'] as String?,
         combustivel: m['combustivel'] as String? ?? '—',
-        semana: m['semana'] as String? ?? '',
-        mes: m['mes'] as String? ?? '',
-        preco: (m['preco'] as num?)?.toDouble() ?? 0,
+        n: (m['n'] as num?)?.toInt() ?? 0,
+        soma: (m['soma'] as num?)?.toDouble() ?? 0,
+        somaQuad: (m['soma_quad'] as num?)?.toDouble() ?? 0,
+        precoMin: (m['preco_min'] as num?)?.toDouble() ?? 0,
+        precoMax: (m['preco_max'] as num?)?.toDouble() ?? 0,
       );
 }
 
@@ -486,6 +521,29 @@ class VolatilidadeMensalPonto {
       );
 }
 
+// Volatilidade (desvio padrão populacional) por semana e combustível, calculada
+// no banco (RPC historico_precos_volatilidade_semanal) — substitui o cálculo
+// que o app fazia sobre o histórico bruto.
+class VolatilidadeSemanalPonto {
+  final String semana;
+  final String combustivel;
+  final double volatilidade;
+  final int qtd;
+  const VolatilidadeSemanalPonto({
+    required this.semana,
+    required this.combustivel,
+    required this.volatilidade,
+    required this.qtd,
+  });
+  factory VolatilidadeSemanalPonto.fromMap(Map<String, dynamic> m) =>
+      VolatilidadeSemanalPonto(
+        semana: m['semana'] as String? ?? '',
+        combustivel: m['combustivel'] as String? ?? '—',
+        volatilidade: (m['volatilidade'] as num?)?.toDouble() ?? 0,
+        qtd: (m['qtd'] as num?)?.toInt() ?? 0,
+      );
+}
+
 // Fase Inteligência-Rede-Meios-Pagamento — pedido do Daniel: "painel de
 // preços médios com os preços praticados nos abastecimentos nos diversos
 // meios de pagamento... variações por Estado e por Região... indicadores
@@ -550,7 +608,8 @@ class InteligenciaRedeCompleta {
   final List<DistribuidoraUf> distribuidorasPorUf;
   final List<PrecoUf> precosPorUf;
   final List<String> ufsDisponiveis;
-  final List<RegistroPrecoHistorico> historicoDetalhado;
+  final List<TendenciaAgregadaPonto> tendenciaAgregada;
+  final List<PostoAgregadoItem> postosAgregado;
   final List<PrecoRealPeriodo> precoRealPeriodo;
   final List<PontoPrecoMapaOperacional> precosMapaOperacional;
   final List<AlertaPreco> desvioAnp;
@@ -560,6 +619,7 @@ class InteligenciaRedeCompleta {
   final Map<String, int> demandaPorUf;
   final List<SerieTendenciaPonto> serieTendencia;
   final List<VolatilidadeMensalPonto> volatilidadeMensal;
+  final List<VolatilidadeSemanalPonto> volatilidadeSemanal;
   final List<ItemPrecoMeioPagamento> precosPorMeioPagamento;
 
   const InteligenciaRedeCompleta({
@@ -585,7 +645,8 @@ class InteligenciaRedeCompleta {
     required this.distribuidorasPorUf,
     required this.precosPorUf,
     required this.ufsDisponiveis,
-    required this.historicoDetalhado,
+    required this.tendenciaAgregada,
+    required this.postosAgregado,
     required this.precoRealPeriodo,
     required this.precosMapaOperacional,
     required this.desvioAnp,
@@ -595,6 +656,7 @@ class InteligenciaRedeCompleta {
     required this.demandaPorUf,
     required this.serieTendencia,
     required this.volatilidadeMensal,
+    required this.volatilidadeSemanal,
     required this.precosPorMeioPagamento,
   });
 }
@@ -654,7 +716,14 @@ final inteligenciaRedeCompletaProvider =
   final volatilidadeMensalRaw = await supabase.rpc(
       'historico_precos_volatilidade_mensal',
       params: {'p_empresa_id': empresaId}) as List;
-  final historicoDetalhadoRaw = await supabase.rpc('historico_precos_detalhado',
+  final volatilidadeSemanalRaw = await supabase.rpc(
+      'historico_precos_volatilidade_semanal',
+      params: {'p_empresa_id': empresaId}) as List;
+  final tendenciaAgregadaRaw = await supabase.rpc(
+      'historico_precos_tendencia_agregada',
+      params: {'p_empresa_id': empresaId}) as List;
+  final postosAgregadoRaw = await supabase.rpc(
+      'historico_precos_postos_agregado',
       params: {'p_empresa_id': empresaId}) as List;
   final precoRealPeriodoRaw =
       await supabase.rpc('abastecimentos_preco_periodo') as List;
@@ -887,13 +956,19 @@ final inteligenciaRedeCompletaProvider =
   final serieTendencia = (serieTendenciaRaw)
       .map((m) => SerieTendenciaPonto.fromMap(m as Map<String, dynamic>))
       .toList();
+  final volatilidadeSemanal = (volatilidadeSemanalRaw)
+      .map((m) => VolatilidadeSemanalPonto.fromMap(m as Map<String, dynamic>))
+      .toList();
   final volatilidadeMensal = (volatilidadeMensalRaw)
       .map((m) => VolatilidadeMensalPonto.fromMap(m as Map<String, dynamic>))
       .toList();
 
   // ---- Evolução Temporal ----
-  final historicoDetalhado = (historicoDetalhadoRaw)
-      .map((m) => RegistroPrecoHistorico.fromMap(m as Map<String, dynamic>))
+  final tendenciaAgregada = (tendenciaAgregadaRaw)
+      .map((m) => TendenciaAgregadaPonto.fromMap(m as Map<String, dynamic>))
+      .toList();
+  final postosAgregado = (postosAgregadoRaw)
+      .map((m) => PostoAgregadoItem.fromMap(m as Map<String, dynamic>))
       .toList();
   final precoRealPeriodo = (precoRealPeriodoRaw)
       .map((m) => PrecoRealPeriodo.fromMap(m as Map<String, dynamic>))
@@ -956,7 +1031,8 @@ final inteligenciaRedeCompletaProvider =
     distribuidorasPorUf: distribuidorasPorUf,
     precosPorUf: precosPorUf,
     ufsDisponiveis: postosPorUf.keys.toList()..sort(),
-    historicoDetalhado: historicoDetalhado,
+    tendenciaAgregada: tendenciaAgregada,
+    postosAgregado: postosAgregado,
     precoRealPeriodo: precoRealPeriodo,
     precosMapaOperacional: precosMapaOperacional,
     desvioAnp: desvioAnp,
@@ -966,6 +1042,7 @@ final inteligenciaRedeCompletaProvider =
     demandaPorUf: demandaPorUf,
     serieTendencia: serieTendencia,
     volatilidadeMensal: volatilidadeMensal,
+    volatilidadeSemanal: volatilidadeSemanal,
     precosPorMeioPagamento: precosPorMeioPagamento,
   );
 });

@@ -283,7 +283,7 @@ class _ClustersOportunidadeState extends State<_ClustersOportunidade> {
       double soma,
       int qtd
     })>{};
-    for (final r in widget.dados.historicoDetalhado) {
+    for (final r in widget.dados.postosAgregado) {
       if (r.combustivel != atual || r.uf == null || r.municipio == null)
         continue;
       final chave = '${r.uf}__${r.municipio}';
@@ -300,8 +300,8 @@ class _ClustersOportunidadeState extends State<_ClustersOportunidade> {
         uf: at.uf,
         municipio: at.municipio,
         postos: at.postos,
-        soma: at.soma + r.preco,
-        qtd: at.qtd + 1
+        soma: at.soma + r.soma,
+        qtd: at.qtd + r.n
       );
     }
     final linhasBase = mapa.values

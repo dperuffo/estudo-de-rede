@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
@@ -8,8 +10,10 @@ import '../../../../core/theme/app_theme.dart';
 // Aba 9/10 — "📈 Evolução Temporal". Porta EvolucaoTemporal.tsx (497
 // linhas) — tendência de preço por UF (com preço real pago sobreposto),
 // volatilidade por UF (desvio padrão + coef. de variação) e ranking de
-// estabilidade por posto. Todo o cálculo (14 mil+ registros de
-// historicoDetalhado) roda no cliente, igual na web.
+// estabilidade por posto. Os dados vêm AGREGADOS do banco (RPCs
+// historico_precos_tendencia_agregada e historico_precos_postos_agregado) —
+// mesma correção da web: o histórico bruto estourava o limite de 1.000
+// linhas do PostgREST e o gráfico parava em setembro.
 class AbaEvolucaoTemporal extends StatefulWidget {
   final InteligenciaRedeCompleta dados;
   const AbaEvolucaoTemporal({super.key, required this.dados});
@@ -63,7 +67,7 @@ class _AbaEvolucaoTemporalState extends State<AbaEvolucaoTemporal> {
 
   @override
   Widget build(BuildContext context) {
-    final registros = widget.dados.historicoDetalhado;
+    final registros = widget.dados.tendenciaAgregada;
     if (registros.isEmpty) {
       return Center(
           child: Padding(
@@ -73,14 +77,20 @@ class _AbaEvolucaoTemporalState extends State<AbaEvolucaoTemporal> {
     }
     final combustiveis = registros.map((r) => r.combustivel).toSet().toList()
       ..sort();
-    final ufs = registros.map((r) => r.uf).whereType<String>().toSet().toList()
+    final ufs = registros.map((r) => r.uf).where((u) => u.isNotEmpty).toSet().toList()
       ..sort();
 
     final filtrado = registros.where((r) {
       if (_combustivelSel != 'Todos' && r.combustivel != _combustivelSel)
         return false;
       if (_ufSel != 'Todos' && r.uf != _ufSel) return false;
-      return r.uf != null;
+      return r.uf.isNotEmpty;
+    }).toList();
+    final postosFiltrados = widget.dados.postosAgregado.where((r) {
+      if (_combustivelSel != 'Todos' && r.combustivel != _combustivelSel)
+        return false;
+      if (_ufSel != 'Todos' && r.uf != _ufSel) return false;
+      return true;
     }).toList();
 
     return SingleChildScrollView(
@@ -103,23 +113,24 @@ class _AbaEvolucaoTemporalState extends State<AbaEvolucaoTemporal> {
                 child: Text('Nenhum dado para os filtros selecionados.',
                     style: TextStyle(color: AppTheme.grey500)))
           else
-            Builder(builder: (context) => _conteudo(filtrado)),
+            Builder(builder: (context) => _conteudo(filtrado, postosFiltrados)),
         ],
       ),
     );
   }
 
-  Widget _conteudo(List<RegistroPrecoHistorico> filtrado) {
-    String chave(RegistroPrecoHistorico r) => _semanal ? r.semana : r.mes;
+  Widget _conteudo(List<TendenciaAgregadaPonto> filtrado,
+      List<PostoAgregadoItem> postosFiltrados) {
+    String chave(TendenciaAgregadaPonto r) => _semanal ? r.semana : r.mes;
 
     // ---- Tendência por UF ----
     final mapa = <String, Map<String, ({double soma, int qtd})>>{};
     for (final r in filtrado) {
-      final uf = r.uf!;
+      final uf = r.uf;
       final periodo = chave(r);
       final porPeriodo = mapa.putIfAbsent(uf, () => {});
       final atual = porPeriodo[periodo] ?? (soma: 0.0, qtd: 0);
-      porPeriodo[periodo] = (soma: atual.soma + r.preco, qtd: atual.qtd + 1);
+      porPeriodo[periodo] = (soma: atual.soma + r.soma, qtd: atual.qtd + r.qtd);
     }
     var tendenciaPorUf = mapa.entries
         .map((e) => (
@@ -204,34 +215,43 @@ class _AbaEvolucaoTemporalState extends State<AbaEvolucaoTemporal> {
     final porCv = [...linhasVol]..sort((a, b) => b.cv.compareTo(a.cv));
 
     // ---- Ranking de estabilidade por posto ----
+    // Soma n/soma/soma de quadrados por posto (todos os combustíveis filtrados)
+    // e reconstrói o desvio padrão amostral exato:
+    // s = sqrt((Σx² − (Σx)²/n) / (n − 1)).
     final postosMapa = <String,
         ({
       String razaoSocial,
       String municipio,
       String uf,
-      List<double> precos
+      int n,
+      double soma,
+      double somaQuad
     })>{};
-    for (final r in filtrado) {
-      final at = postosMapa[r.cnpj] ??
-          (
-            razaoSocial: r.razaoSocial ?? r.cnpj,
-            municipio: r.municipio ?? '—',
-            uf: r.uf ?? '—',
-            precos: <double>[]
-          );
-      at.precos.add(r.preco);
-      postosMapa[r.cnpj] = at;
+    for (final r in postosFiltrados) {
+      final at = postosMapa[r.cnpj];
+      postosMapa[r.cnpj] = (
+        razaoSocial: at?.razaoSocial ?? r.razaoSocial ?? r.cnpj,
+        municipio: at?.municipio ?? r.municipio ?? '—',
+        uf: at?.uf ?? r.uf ?? '—',
+        n: (at?.n ?? 0) + r.n,
+        soma: (at?.soma ?? 0) + r.soma,
+        somaQuad: (at?.somaQuad ?? 0) + r.somaQuad,
+      );
     }
     final ranking = postosMapa.entries
         .map((e) {
-          final m = media(e.value.precos);
-          final std = desvioPadraoAmostral(e.value.precos);
+          final v = e.value;
+          final m = v.n > 0 ? v.soma / v.n : 0.0;
+          final variancia = v.n > 1
+              ? math.max(0.0, (v.somaQuad - v.soma * v.soma / v.n) / (v.n - 1))
+              : 0.0;
+          final std = math.sqrt(variancia);
           return (
             cnpj: e.key,
-            razaoSocial: e.value.razaoSocial,
-            municipio: e.value.municipio,
-            uf: e.value.uf,
-            n: e.value.precos.length,
+            razaoSocial: v.razaoSocial,
+            municipio: v.municipio,
+            uf: v.uf,
+            n: v.n,
             media: m,
             std: std,
             cvPct: m != 0 ? (std / m) * 100 : 0.0

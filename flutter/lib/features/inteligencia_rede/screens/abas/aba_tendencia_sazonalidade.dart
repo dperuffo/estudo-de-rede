@@ -193,7 +193,7 @@ class _AbaTendenciaSazonalidadeState extends State<AbaTendenciaSazonalidade> {
                   'Histórico de preços insuficiente para calcular tendências.',
                   style: TextStyle(color: AppTheme.grey500))));
     }
-    final combustiveis = widget.dados.historicoDetalhado
+    final combustiveis = widget.dados.tendenciaAgregada
         .map((r) => r.combustivel)
         .toSet()
         .toList()
@@ -231,19 +231,17 @@ class _AbaTendenciaSazonalidadeState extends State<AbaTendenciaSazonalidade> {
         .toList();
 
     // Pedido do Daniel: escala de semana (não de mês) no gráfico de
-    // tendência — calculado direto do histórico bruto por posto
-    // (`historicoDetalhado`), que já traz a coluna `semana` pronta do banco
-    // (date_trunc('week', data_ref)), em vez da série já agregada por mês
-    // que a RPC `historico_precos_serie_uf_combustivel` devolve. Dá mais
-    // pontos na linha (uma semana tem histórico de sobra pra virar vários
-    // pontos, mesmo com poucos meses de dados acumulados).
+    // tendência — vem da RPC `historico_precos_tendencia_agregada` (já
+    // agregada por UF/combustível/semana no banco, com soma e qtd — mesma
+    // correção da web). Antes o app baixava o histórico bruto por posto e o
+    // limite de 1.000 linhas do PostgREST cortava os dados em setembro.
     final porSemanaUfMapa = <String, ({double soma, int qtd})>{};
-    for (final r in widget.dados.historicoDetalhado) {
-      if (r.uf == null || !topUfs.contains(r.uf)) continue;
+    for (final r in widget.dados.tendenciaAgregada) {
+      if (r.uf.isEmpty || !topUfs.contains(r.uf)) continue;
       if (_selecionado != 'Todos' && r.combustivel != _selecionado) continue;
       final chave = '${r.semana}__${r.uf}';
       final at = porSemanaUfMapa[chave] ?? (soma: 0.0, qtd: 0);
-      porSemanaUfMapa[chave] = (soma: at.soma + r.preco, qtd: at.qtd + 1);
+      porSemanaUfMapa[chave] = (soma: at.soma + r.soma, qtd: at.qtd + r.qtd);
     }
     final porSemanaUf = porSemanaUfMapa.entries.map((e) {
       final partes = e.key.split('__');
@@ -326,27 +324,16 @@ class _AbaTendenciaSazonalidadeState extends State<AbaTendenciaSazonalidade> {
     // vez de mês (a RPC `historico_precos_volatilidade_mensal` só calcula
     // por mês, então recalculamos aqui direto do histórico bruto, mesma
     // fórmula do banco — stddev populacional, `having count(*) >= 2`).
-    final porSemanaCombMapa = <String, List<double>>{};
-    for (final r in widget.dados.historicoDetalhado) {
-      if (r.preco <= 0) continue;
-      porSemanaCombMapa
-          .putIfAbsent('${r.semana}__${r.combustivel}', () => [])
-          .add(r.preco);
-    }
-    final volatilidade =
-        porSemanaCombMapa.entries.where((e) => e.value.length >= 2).map((e) {
-      final partes = e.key.split('__');
-      final m = media(e.value);
-      final variancia =
-          e.value.fold<double>(0, (s, v) => s + (v - m) * (v - m)) /
-              e.value.length;
-      return (
-        semana: partes[0],
-        combustivel: partes[1],
-        volatilidade: _raizQuadrada(variancia),
-        qtd: e.value.length
-      );
-    }).toList();
+    // Volatilidade semanal vem pronta do banco (stddev populacional,
+    // having count(*) >= 2) — mesma fórmula de antes, sem baixar o bruto.
+    final volatilidade = widget.dados.volatilidadeSemanal
+        .map((v) => (
+              semana: v.semana,
+              combustivel: v.combustivel,
+              volatilidade: v.volatilidade,
+              qtd: v.qtd
+            ))
+        .toList();
     final combustiveisVol =
         volatilidade.map((v) => v.combustivel).toSet().toList()..sort();
     final semanasVol = volatilidade.map((v) => v.semana).toSet().toList()
