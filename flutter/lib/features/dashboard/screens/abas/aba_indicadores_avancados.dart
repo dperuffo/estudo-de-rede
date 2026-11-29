@@ -7,6 +7,8 @@ import '../../../roteirizacao/providers/roteirizacao_provider.dart'
     show produtosPosto;
 import '../../providers/indicadores_avancados_provider.dart';
 import '../../providers/paineis_kmv_provider.dart';
+import '../../providers/paineis_kmv2_provider.dart';
+import 'paineis_kmv2_widgets.dart';
 import 'paineis_kmv_widgets.dart';
 import '../../../../core/theme/app_theme.dart';
 
@@ -82,11 +84,13 @@ class _AbaIndicadoresAvancadosState
     final dadosAsync = ref.watch(indicadoresAvancadosProvider(chave));
     final opcoes = opcoesMes();
     final kmvAsync = ref.watch(paineisKmvProvider(_periodo));
+    final kmv2Async = ref.watch(paineisKmv2Provider(_periodo));
 
     return RefreshIndicator(
       onRefresh: () async {
         ref.invalidate(indicadoresAvancadosProvider(chave));
         ref.invalidate(paineisKmvProvider(_periodo));
+        ref.invalidate(paineisKmv2Provider(_periodo));
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 32),
@@ -249,6 +253,36 @@ class _AbaIndicadoresAvancadosState
                       PainelMixCombustiveis(dados: k),
                       const SizedBox(height: 20),
                       PainelNaoAutorizadas(dados: k),
+                    ],
+                  ),
+                  // Painéis 13 a 19 — também carregam à parte.
+                  ...kmv2Async.when<List<Widget>>(
+                    loading: () => const [
+                      Padding(
+                          padding: EdgeInsets.only(top: 24),
+                          child: Center(child: CircularProgressIndicator()))
+                    ],
+                    error: (e, _) => [
+                      Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: Text('Não deu pra carregar os painéis 13 a 19.\n$e',
+                              textAlign: TextAlign.center))
+                    ],
+                    data: (k) => [
+                      const SizedBox(height: 20),
+                      PainelFrotaAtiva(dados: k),
+                      const SizedBox(height: 20),
+                      PainelQualidadeHodometro(dados: k),
+                      const SizedBox(height: 20),
+                      PainelDesvios(dados: k),
+                      const SizedBox(height: 20),
+                      PainelRankings(dados: k),
+                      const SizedBox(height: 20),
+                      PainelGastoProjecao(dados: k),
+                      const SizedBox(height: 20),
+                      PainelNfPendente(dados: k),
+                      const SizedBox(height: 20),
+                      PainelNegociado(dados: k),
                     ],
                   ),
                 ],
