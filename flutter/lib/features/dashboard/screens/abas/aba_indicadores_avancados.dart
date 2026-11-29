@@ -69,6 +69,19 @@ class _AbaIndicadoresAvancadosState
     extends ConsumerState<AbaIndicadoresAvancados> {
   late ({int ano, int mes}) _periodo;
   String? _combustivel; // null = todos os combustíveis
+  // Abas por assunto (mesmo agrupamento da web).
+  String _aba = 'precos';
+  static const _abas = [
+    ('precos', 'Preços e ANP'),
+    ('consumo', 'Consumo e eficiência'),
+    ('frota', 'Frota e pessoas'),
+    ('gasto', 'Gasto e fiscal'),
+  ];
+
+  /// Só constrói o painel se a aba dele estiver ativa.
+  Widget _p(String aba, Widget Function() b) => _aba == aba
+      ? Padding(padding: const EdgeInsets.only(bottom: 20), child: b())
+      : const SizedBox.shrink();
 
   @override
   void initState() {
@@ -196,6 +209,23 @@ class _AbaIndicadoresAvancadosState
               ),
             ),
           ],
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final a in _abas)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text(a.$2, style: const TextStyle(fontSize: 12)),
+                      selected: _aba == a.$1,
+                      onSelected: (_) => setState(() => _aba = a.$1),
+                    ),
+                  ),
+              ],
+            ),
+          ),
           const SizedBox(height: 16),
           dadosAsync.when(
             loading: () => const Padding(
@@ -215,23 +245,15 @@ class _AbaIndicadoresAvancadosState
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _item1VariacaoPrecos(dados),
-                  const SizedBox(height: 20),
-                  _item2PrevisaoConsumo(dados),
-                  const SizedBox(height: 20),
-                  _item3EvolucaoPrecoMedio(dados),
-                  const SizedBox(height: 20),
-                  _item4EvolutivoPostos(dados),
-                  const SizedBox(height: 20),
-                  _item5TopPostos(dados),
-                  const SizedBox(height: 20),
-                  _item6RankingVeiculos(dados),
-                  const SizedBox(height: 20),
-                  _item7RankingMotoristas(dados),
-                  const SizedBox(height: 20),
-                  _item8EficienciaVeiculos(dados),
-                  const SizedBox(height: 20),
-                  _item9DesempenhoPorAtivo(dados),
+                  _p('precos', () => _item1VariacaoPrecos(dados)),
+                  _p('consumo', () => _item2PrevisaoConsumo(dados)),
+                  _p('precos', () => _item3EvolucaoPrecoMedio(dados)),
+                  _p('precos', () => _item4EvolutivoPostos(dados)),
+                  _p('precos', () => _item5TopPostos(dados)),
+                  _p('frota', () => _item6RankingVeiculos(dados)),
+                  _p('frota', () => _item7RankingMotoristas(dados)),
+                  _p('consumo', () => _item8EficienciaVeiculos(dados)),
+                  _p('consumo', () => _item9DesempenhoPorAtivo(dados)),
                   // Painéis 10, 11 e 12 (KMV-315) — carregam à parte: uma RPC
                   // lenta não trava os indicadores 1-9.
                   ...kmvAsync.when<List<Widget>>(
@@ -247,12 +269,9 @@ class _AbaIndicadoresAvancadosState
                               textAlign: TextAlign.center))
                     ],
                     data: (k) => [
-                      const SizedBox(height: 20),
-                      PainelPrecoAnp(dados: k),
-                      const SizedBox(height: 20),
-                      PainelMixCombustiveis(dados: k),
-                      const SizedBox(height: 20),
-                      PainelNaoAutorizadas(dados: k),
+                      _p('precos', () => PainelPrecoAnp(dados: k)),
+                      _p('gasto', () => PainelMixCombustiveis(dados: k)),
+                      _p('gasto', () => PainelNaoAutorizadas(dados: k)),
                     ],
                   ),
                   // Painéis 13 a 19 — também carregam à parte.
@@ -269,20 +288,13 @@ class _AbaIndicadoresAvancadosState
                               textAlign: TextAlign.center))
                     ],
                     data: (k) => [
-                      const SizedBox(height: 20),
-                      PainelFrotaAtiva(dados: k),
-                      const SizedBox(height: 20),
-                      PainelQualidadeHodometro(dados: k),
-                      const SizedBox(height: 20),
-                      PainelDesvios(dados: k),
-                      const SizedBox(height: 20),
-                      PainelRankings(dados: k),
-                      const SizedBox(height: 20),
-                      PainelGastoProjecao(dados: k),
-                      const SizedBox(height: 20),
-                      PainelNfPendente(dados: k),
-                      const SizedBox(height: 20),
-                      PainelNegociado(dados: k),
+                      _p('frota', () => PainelFrotaAtiva(dados: k)),
+                      _p('consumo', () => PainelQualidadeHodometro(dados: k)),
+                      _p('consumo', () => PainelDesvios(dados: k)),
+                      _p('frota', () => PainelRankings(dados: k)),
+                      _p('gasto', () => PainelGastoProjecao(dados: k)),
+                      _p('gasto', () => PainelNfPendente(dados: k)),
+                      _p('precos', () => PainelNegociado(dados: k)),
                     ],
                   ),
                 ],
