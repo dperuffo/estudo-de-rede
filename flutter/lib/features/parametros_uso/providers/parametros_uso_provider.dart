@@ -65,6 +65,80 @@ final parametroPrePedidoProvider =
   return row?['habilitado'] == true;
 });
 
+// ── Pré-Pedidos criados (lista) — porta de page.tsx (tipo "pre-pedido") ──
+class PrePedidoParada {
+  final int ordem;
+  final String? postoNome;
+  final String postoCnpj;
+  final num? litros;
+  final num? valor;
+  final bool atendido;
+  const PrePedidoParada({
+    required this.ordem,
+    this.postoNome,
+    required this.postoCnpj,
+    this.litros,
+    this.valor,
+    required this.atendido,
+  });
+}
+
+class PrePedidoLinha {
+  final String id;
+  final int numero;
+  final String? placa;
+  final String status;
+  final String? motoristaNome;
+  final List<PrePedidoParada> paradas;
+  const PrePedidoLinha({
+    required this.id,
+    required this.numero,
+    this.placa,
+    required this.status,
+    this.motoristaNome,
+    required this.paradas,
+  });
+}
+
+final prePedidosProvider =
+    FutureProvider.autoDispose<List<PrePedidoLinha>>((ref) async {
+  final sessao = await ref.watch(sessaoProvider.future);
+  final empresaId = sessao.empresaId;
+  if (empresaId == null) return [];
+  final rows = await SupabaseService.client
+      .from('pre_pedidos')
+      .select(
+          'id, numero, placa, status, motoristas(nome_completo), pre_pedidos_paradas(ordem, posto_nome, posto_cnpj, litros_previstos, valor_previsto, atendido)')
+      .eq('empresa_id', empresaId)
+      .order('numero', ascending: false)
+      .limit(100) as List;
+  return rows.map((r) {
+    final m = r as Map<String, dynamic>;
+    final paradas = ((m['pre_pedidos_paradas'] as List?) ?? [])
+        .map((p) => p as Map<String, dynamic>)
+        .map((p) => PrePedidoParada(
+              ordem: (p['ordem'] as num?)?.toInt() ?? 0,
+              postoNome: p['posto_nome'] as String?,
+              postoCnpj: p['posto_cnpj'] as String? ?? '',
+              litros: p['litros_previstos'] as num?,
+              valor: p['valor_previsto'] as num?,
+              atendido: p['atendido'] == true,
+            ))
+        .toList()
+      ..sort((a, b) => a.ordem.compareTo(b.ordem));
+    return PrePedidoLinha(
+      id: m['id'] as String,
+      numero: (m['numero'] as num?)?.toInt() ?? 0,
+      placa: m['placa'] as String?,
+      status: m['status'] as String? ?? 'ativo',
+      motoristaNome:
+          (m['motoristas'] as Map<String, dynamic>?)?['nome_completo']
+              as String?,
+      paradas: paradas,
+    );
+  }).toList();
+});
+
 final postosNegociadosOpcoesProvider =
     FutureProvider.autoDispose<List<PostoOpcao>>((ref) async {
   final sessao = await ref.watch(sessaoProvider.future);

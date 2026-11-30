@@ -331,6 +331,45 @@ class ParametrosUsoService {
     }
   }
 
+  // ── Pré-Pedido manual — porta de criarPrePedidoAcao/cancelarPrePedidoAcao ──
+  // paradas: [{posto_cnpj, posto_nome, litros?, valor?}]
+  Future<String?> criarPrePedido({
+    required String empresaId,
+    required String placa,
+    String? motoristaId,
+    required List<Map<String, dynamic>> paradas,
+  }) async {
+    if (placa.trim().isEmpty) return 'Escolha a placa do veículo.';
+    if (paradas.isEmpty) return 'Inclua ao menos um posto de parada.';
+    try {
+      final data = await _supabase.rpc('criar_pre_pedido', params: {
+        'p_empresa_id': empresaId,
+        'p_placa': placa.trim().toUpperCase(),
+        'p_motorista_id': motoristaId,
+        'p_paradas': paradas,
+      });
+      final status = (data is Map ? data['status'] : null) as String?;
+      if (status == 'ok') return null;
+      if (status == 'placa_obrigatoria') return 'Informe a placa.';
+      if (status == 'sem_paradas') return 'Inclua ao menos um posto de parada.';
+      if (status == 'parada_invalida') {
+        return 'Parada ${(data as Map)['ordem']}: informe o posto e uma quantidade maior que zero.';
+      }
+      return 'Sem permissão para criar Pré-Pedido.';
+    } catch (e) {
+      return 'Não foi possível criar: $e';
+    }
+  }
+
+  Future<String?> cancelarPrePedido(String id) async {
+    try {
+      await _supabase.rpc('cancelar_pre_pedido', params: {'p_id': id});
+      return null;
+    } catch (e) {
+      return 'Não foi possível cancelar: $e';
+    }
+  }
+
   // ── Ações genéricas (iguais nas 8 tabelas de regra + Vínculo) ─────────
   Future<void> alternarStatus(
       {required String tabela, required String id, required bool ativo}) async {

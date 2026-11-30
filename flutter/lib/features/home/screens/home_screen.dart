@@ -58,7 +58,6 @@ const List<({String href, String label, IconData icon})> _itensMenuCliente = [
   (href: '/usuarios', label: 'Usuários', icon: Icons.people),
   (href: '/motoristas', label: 'Motoristas', icon: Icons.badge),
   (href: '/veiculos', label: 'Veículos', icon: Icons.directions_car),
-  (href: '/pneus', label: 'Gestão de Pneus', icon: Icons.tire_repair),
   (href: '/centros-custo', label: 'Centros de Custo', icon: Icons.receipt_long),
   (
     href: '/postos',
@@ -156,6 +155,7 @@ const List<({String href, String label, IconData icon})> _itensMenuCliente = [
     label: 'Apólices de Seguro',
     icon: Icons.shield_outlined
   ),
+  (href: '/pneus', label: 'Gestão de Pneus', icon: Icons.tire_repair),
   (
     href: '/fidelidade-motoristas',
     label: 'Fidelidade dos Motoristas',
@@ -677,9 +677,6 @@ class _HomeDrawer extends ConsumerWidget {
               _item(context, Icons.badge, 'Motoristas', '/motoristas'),
             if (pode('/veiculos'))
               _item(context, Icons.directions_car, 'Veículos', '/veiculos'),
-            // Fase FLT-Gestão-Pneus (02/09/2026) — porta de /pneus da web.
-            if (pode('/pneus'))
-              _item(context, Icons.tire_repair, 'Gestão de Pneus', '/pneus'),
             if (pode('/centros-custo'))
               _item(context, Icons.receipt_long, 'Centros de Custo',
                   '/centros-custo'),
@@ -851,6 +848,10 @@ class _HomeDrawer extends ConsumerWidget {
             if (pode('/apolices-seguro'))
               _item(context, Icons.shield_outlined, 'Apólices de Seguro',
                   '/apolices-seguro'),
+            // Gestão de Pneus fica no grupo Manutenção e Ativos (igual à web):
+            // posição no veículo, km rodado, recapagens e custo por km.
+            if (pode('/pneus'))
+              _item(context, Icons.tire_repair, 'Gestão de Pneus', '/pneus'),
             // Fase Onda-2 (benchmark TicketLog, item #4) — ciclo de multas:
             // captura, indicação de condutor, histórico, prazo de desconto.
             if (pode('/multas'))
