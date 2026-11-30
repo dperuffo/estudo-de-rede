@@ -501,6 +501,7 @@ final dashboardClienteProvider =
     final manutencaoRaw =
         await supabase.rpc('manutencao_preditiva_kpis', params: {
       'p_empresa_id': empresaId,
+      'p_somente_empresa': true,
     }) as List;
     if (manutencaoRaw.isNotEmpty) {
       final m = manutencaoRaw.first as Map<String, dynamic>;

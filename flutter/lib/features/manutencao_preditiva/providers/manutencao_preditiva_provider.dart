@@ -183,6 +183,9 @@ final manutencaoResumoProvider = FutureProvider.autoDispose
         ? null
         : filtros.busca!.trim(),
     'p_status': filtros.status,
+    // Só a frota escolhida no seletor — sem isso a RPC soma o grupo econômico
+    // inteiro (mesmo ajuste da web).
+    'p_somente_empresa': true,
     'p_ordenar': filtros.ordenar,
     'p_limit': _tamanhoPagina,
     'p_offset': (filtros.pagina - 1) * _tamanhoPagina,
@@ -200,6 +203,7 @@ final manutencaoKpisProvider = FutureProvider.autoDispose
   final rows =
       await SupabaseService.client.rpc('manutencao_preditiva_kpis', params: {
     'p_empresa_id': empresaId,
+    'p_somente_empresa': true,
     'p_centro_custo_id': filtros.centroCustoId,
     'p_busca': (filtros.busca == null || filtros.busca!.trim().isEmpty)
         ? null

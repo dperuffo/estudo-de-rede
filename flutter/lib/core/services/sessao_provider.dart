@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'auth_service.dart';
 import 'sessao_usuario.dart';
 
@@ -23,9 +24,27 @@ import 'sessao_usuario.dart';
 // existia aqui antes desse achado).
 final empresaSelecionadaProvider = StateProvider<String?>((ref) => null);
 
+// A escolha agora é lembrada entre aberturas do app (por e-mail, validada
+// contra as empresas do usuário) — antes o PWA voltava para "sem seleção" e
+// telas como Manutenção Preditiva mostravam dados de outra empresa/grupo.
+String _chaveEmpresa(String email) => 'empresa_selecionada_$email';
+
 final sessaoProvider = FutureProvider<SessaoUsuario>((ref) async {
-  final override = ref.watch(empresaSelecionadaProvider);
+  var override = ref.watch(empresaSelecionadaProvider);
   final base = await AuthService().carregarSessao();
+
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final chave = _chaveEmpresa(base.email);
+    if (override != null && base.empresasIds.contains(override)) {
+      await prefs.setString(chave, override);
+    } else if (override == null && base.empresasIds.length > 1) {
+      final salva = prefs.getString(chave);
+      if (salva != null && base.empresasIds.contains(salva)) override = salva;
+    }
+  } catch (_) {
+    // preferências indisponíveis: segue sem lembrar a escolha
+  }
 
   if (override == null || !base.empresasIds.contains(override)) return base;
 
