@@ -1018,6 +1018,38 @@ class _HomeDrawer extends ConsumerWidget {
   // mesma regra do menu da web: grupos começam recolhidos.
   Widget _grp(String label) => _MarcadorGrupo(label);
 
+  // 06/12/2026 (pedido do Daniel) — mesma regra do menu da web
+  // (GrupoMenuLateral.tsx): dentro de cada grupo, ordem alfabética ignorando
+  // acentos e maiúsculas, com o Dashboard sempre em primeiro. Itens que não
+  // são ListTile com texto (raros) ficam no fim, na ordem original.
+  static String? _rotuloItem(Widget w) {
+    if (w is ListTile && w.title is Text) return (w.title as Text).data;
+    return null;
+  }
+
+  static String _semAcento(String t) {
+    const de = 'áàâãäéèêëíìîïóòôõöúùûüçÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜÇ';
+    const para = 'aaaaaeeeeiiiiooooouuuucAAAAAEEEEIIIIOOOOOUUUUC';
+    final b = StringBuffer();
+    for (final c in t.split('')) {
+      final i = de.indexOf(c);
+      b.write(i >= 0 ? para[i] : c);
+    }
+    return b.toString().toLowerCase();
+  }
+
+  static List<Widget> _ordenarItens(List<Widget> itens) {
+    final comRotulo = itens.where((w) => _rotuloItem(w) != null).toList();
+    final semRotulo = itens.where((w) => _rotuloItem(w) == null).toList();
+    comRotulo.sort((a, b) {
+      final ra = _rotuloItem(a)!, rb = _rotuloItem(b)!;
+      if (ra == 'Dashboard') return -1;
+      if (rb == 'Dashboard') return 1;
+      return _semAcento(ra).compareTo(_semAcento(rb));
+    });
+    return [...comRotulo, ...semRotulo];
+  }
+
   static List<Widget> _agruparRetrateis(List<Widget> filhos) {
     final saida = <Widget>[];
     String? rotulo;
@@ -1025,7 +1057,7 @@ class _HomeDrawer extends ConsumerWidget {
     void fechar() {
       if (rotulo != null) {
         if (itens.isNotEmpty) {
-          saida.add(_GrupoRetratilMenu(rotulo: rotulo!, itens: itens));
+          saida.add(_GrupoRetratilMenu(rotulo: rotulo!, itens: _ordenarItens(itens)));
         }
         rotulo = null;
         itens = <Widget>[];
