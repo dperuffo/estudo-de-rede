@@ -316,14 +316,33 @@ final dashboardClienteProvider =
       .where((v) => (v as Map<String, dynamic>)['ativo'] == true)
       .length;
 
-  // Abastecimentos do CLIENTE selecionado — alimenta KPIs do mês, meios de
-  // pagamento e o gráfico de consumo de 6 meses.
-  final abastecimentosClienteRaw = await supabase
-      .from('abastecimentos_unificado')
-      .select('data_abastecimento, litros, valor_total, provedor')
-      .eq('empresa_id', empresaId)
-      .gte('data_abastecimento', seisMesesAtras.toIso8601String())
-      .limit(5000) as List;
+  // Etapa 1 (pendência, 06/12/2026) — antes este Dashboard baixava as linhas
+  // de abastecimento (limite de 5.000) e somava no celular: com ~2.300
+  // abastecimentos/mês, o gráfico de 6 meses e o Top 5 saíam cortados e os
+  // números podiam divergir da web. Agora usa as MESMAS funções da web, que
+  // agregam no banco: kpi_resumo (cards do mês, camada única),
+  // indicadores_financeiros_por_provedor (meios de pagamento) e
+  // dashboard_evolucao_mensal (série de 6 meses). Visão: só a empresa.
+  final resumoMesRaw = await supabase.rpc('kpi_resumo', params: {
+    'p_empresa_id': empresaId,
+    'p_inicio': _iso(inicioMesAtual),
+    'p_fim': _iso(agora),
+    'p_escopo': 'empresa',
+    'p_tipo_data': 'operacao',
+  });
+  final provedoresMesRaw =
+      await supabase.rpc('indicadores_financeiros_por_provedor', params: {
+    'p_empresa_id': empresaId,
+    'p_data_inicio': _iso(inicioMesAtual),
+    'p_data_fim': _iso(agora),
+    'p_escopo': 'empresa',
+  }) as List;
+  final evolucaoRaw =
+      await supabase.rpc('dashboard_evolucao_mensal', params: {
+    'p_empresa_id': empresaId,
+    'p_data_inicio': _iso(seisMesesAtras),
+    'p_escopo': 'empresa',
+  }) as List;
 
   // Fase FLT-3 (otimização em relação à web) — a página web busca os
   // abastecimentos de TODA a rede (sem filtro de empresa) só pra somar o
@@ -331,11 +350,12 @@ final dashboardClienteProvider =
   // ranking não usa. Aqui filtramos só empresa_id+valor_total (payload bem
   // menor — relevante no celular). O resultado final é o mesmo, sempre em
   // nível de rede (não escopado ao cliente selecionado), igual à web.
-  final abastecimentosRedeRaw = await supabase
-      .from('abastecimentos_unificado')
-      .select('empresa_id, valor_total')
-      .gte('data_abastecimento', seisMesesAtras.toIso8601String())
-      .limit(5000) as List;
+  // Top 5 da rede somado no banco (mesma RPC da web), sem limite de linhas.
+  final topClientesRaw =
+      await supabase.rpc('dashboard_top_clientes_gasto', params: {
+    'p_data_inicio': _iso(seisMesesAtras),
+    'p_limit': 5,
+  }) as List;
 
   final cnhVencendoRaw = await supabase
       .from('motoristas')
@@ -522,29 +542,21 @@ final dashboardClienteProvider =
   final motoristasAtivos = motoristasAtivosResp.count;
   // totalPostosProprios já foi resolvido acima (best effort, com fallback 0).
 
-  // KPIs do mês atual.
-  final doMesAtual = abastecimentosClienteRaw.where((a) {
-    final m = a as Map<String, dynamic>;
-    final data = DateTime.tryParse(m['data_abastecimento'] as String? ?? '');
-    return data != null && !data.isBefore(inicioMesAtual);
-  }).toList();
-  var litrosMes = 0.0;
-  var valorMes = 0.0;
-  final porProvedorMes = <String, double>{};
-  for (final a in doMesAtual) {
-    final m = a as Map<String, dynamic>;
-    final litros = (m['litros'] as num?)?.toDouble() ?? 0;
-    final valor = (m['valor_total'] as num?)?.toDouble() ?? 0;
-    litrosMes += litros;
-    valorMes += valor;
-    final provedor = m['provedor'] as String?;
-    if (provedor != null) {
-      porProvedorMes[provedor] = (porProvedorMes[provedor] ?? 0) + valor;
-    }
-  }
+  // KPIs do mês atual (camada única — mesmo número dos cards da web).
+  final resumoMes = resumoMesRaw is Map
+      ? Map<String, dynamic>.from(resumoMesRaw)
+      : const <String, dynamic>{};
+  final litrosMes = (resumoMes['litros'] as num?)?.toDouble() ?? 0.0;
+  final valorMes = (resumoMes['valor_total'] as num?)?.toDouble() ?? 0.0;
   final custoMedioLitroMes = litrosMes > 0 ? valorMes / litrosMes : 0.0;
-  final provedoresMes = porProvedorMes.entries
-      .map((e) => ProvedorValorMes(provedor: e.key, valor: e.value))
+  final provedoresMes = provedoresMesRaw
+      .map((r) {
+        final m = r as Map<String, dynamic>;
+        return ProvedorValorMes(
+            provedor: m['provedor'] as String? ?? '—',
+            valor: (m['custo_combustivel'] as num?)?.toDouble() ?? 0);
+      })
+      .where((p) => p.valor > 0)
       .toList()
     ..sort((a, b) => b.valor.compareTo(a.valor));
 
@@ -558,17 +570,15 @@ final dashboardClienteProvider =
     ordemMeses.add(chave);
     porMes[chave] = (litros: 0, valor: 0);
   }
-  for (final a in abastecimentosClienteRaw) {
-    final m = a as Map<String, dynamic>;
-    final data = DateTime.tryParse(m['data_abastecimento'] as String? ?? '');
-    if (data == null) continue;
-    final chave = '${data.year}-${data.month.toString().padLeft(2, '0')}';
-    final atual = porMes[chave];
-    if (atual == null)
-      continue; // fora da janela de 6 meses (não deve acontecer, já filtrado na query)
+  for (final r in evolucaoRaw) {
+    final m = r as Map<String, dynamic>;
+    final mes = m['mes'] as String? ?? '';
+    if (mes.length < 7) continue;
+    final chave = mes.substring(0, 7);
+    if (!porMes.containsKey(chave)) continue; // fora da janela de 6 meses
     porMes[chave] = (
-      litros: atual.litros + ((m['litros'] as num?)?.toDouble() ?? 0),
-      valor: atual.valor + ((m['valor_total'] as num?)?.toDouble() ?? 0),
+      litros: (m['litros'] as num?)?.toDouble() ?? 0,
+      valor: (m['valor'] as num?)?.toDouble() ?? 0,
     );
   }
   final serieConsumo = ordemMeses.map((chave) {
@@ -593,17 +603,14 @@ final dashboardClienteProvider =
   }).toList();
 
   // Top 5 clientes por gasto (rede toda, sempre — mesmo espírito da web).
-  final gastoPorEmpresa = <String, double>{};
-  for (final a in abastecimentosRedeRaw) {
-    final m = a as Map<String, dynamic>;
-    final id = m['empresa_id'] as String?;
-    if (id == null) continue;
-    gastoPorEmpresa[id] = (gastoPorEmpresa[id] ?? 0) +
-        ((m['valor_total'] as num?)?.toDouble() ?? 0);
-  }
-  final idsTop = gastoPorEmpresa.entries.toList()
-    ..sort((a, b) => b.value.compareTo(a.value));
-  final top5Ids = idsTop.take(5).toList();
+  final top5Ids = topClientesRaw
+      .map((r) {
+        final m = r as Map<String, dynamic>;
+        return MapEntry(m['empresa_id'] as String? ?? '',
+            (m['valor'] as num?)?.toDouble() ?? 0.0);
+      })
+      .where((e) => e.key.isNotEmpty)
+      .toList();
   // Fase Perf-19-07 (achado do Daniel: "lentidão excessiva em muitos
   // pontos") — antes eram até 5 chamadas RPC individuais dentro deste loop
   // (uma por cliente do ranking). `nomes_empresas_publico` (mesma RPC já
