@@ -145,6 +145,7 @@ import '../../features/faturas_fretes/screens/gerar_fatura_frete_screen.dart';
 import '../../features/bolsa_fretes/screens/bolsa_fretes_screen.dart';
 import '../../features/fiscal/screens/fiscal_screen.dart';
 import '../../features/insights_ia/screens/insights_ia_screen.dart';
+import '../../features/rebate_saving/screens/rebate_saving_screen.dart';
 import '../../features/central_regras/screens/central_regras_screen.dart';
 import '../../features/central_regras/screens/configuracoes_regras_screen.dart';
 import '../../features/aprovacoes/screens/aprovacoes_screen.dart';
@@ -469,6 +470,12 @@ final appRouterProvider = Provider<GoRouter>((ref) => GoRouter(
             GoRoute(
                 path: '/insights-ia',
                 builder: (_, __) => const InsightsIaScreen()),
+            // Etapa 2D (06/12/2026) — porta de /rebate da web (termômetro de
+            // rebate e Saving na veia). Só gestor da frota e admin: a tela
+            // confere o perfil e o banco aplica pode_ver_rebate.
+            GoRoute(
+                path: '/rebate',
+                builder: (_, __) => const RebateSavingScreen()),
             GoRoute(
                 path: '/postos/buscar',
                 builder: (_, __) => const PostosBuscarScreen()),

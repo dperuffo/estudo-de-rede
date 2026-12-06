@@ -663,6 +663,10 @@ class _HomeDrawer extends ConsumerWidget {
             if (pode('/central-regras'))
               _item(context, Icons.rule, 'Central de Regras & Alertas',
                   '/central-regras'),
+            // Etapa 2D (06/12/2026) — Rebate e Saving (porta de /rebate da
+            // web). Só gestor da frota e admin, mesma regra do menu web.
+            if (sessao?.perfil == 'admin' || sessao?.perfil == 'gestor_frota')
+              _item(context, Icons.percent, 'Rebate e Saving', '/rebate'),
             Divider(color: AppTheme.bordaSuave, height: 1),
             _grp('Cadastros'),
             if (pode('/clientes'))
